@@ -1,0 +1,23 @@
+services:
+  tg-sync-web:
+    build: .
+    image: tg-sync-web:latest
+    container_name: tg-sync-web
+    restart: unless-stopped
+    ports:
+      - "8181:8080"
+    env_file:
+      - .env
+    environment:
+      - DATA_DIR=/data
+    volumes:
+      - tgsync-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  tgsync-data:

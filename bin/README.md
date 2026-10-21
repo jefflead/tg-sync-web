@@ -1,0 +1,65 @@
+# cloud189
+
+封装天翼云盘接口实现命令行访问, 个人开发不足之处还请包涵, 本人将持续优化使用体验
+
+## 命令列表
+
+命令中云端路径均以`/`开头, `...`表示支持多参数, 全局参数`--config`指定配置文件路径，默认路径为`${HOME}/.config/cloud189/config.json`，例：`cloud189 --config /tmp/config.json ls {云盘路径}`
+
+个人云路径保持以`/`开头。使用`-f`/`--family {家庭ID}`后，普通`/路径`表示该家庭云；`{家庭ID}:/路径`仅用于跨空间转存或脚本。使用`cloud189 fam`查看家庭 ID，例如：`cloud189 -f 123456789 ls /`
+
+全局参数`-j`/`--json`以 JSON 格式输出结果，适用于脚本解析和自动化场景，支持以下命令: `df`、`stat`、`ls`、`dl`、`up`
+
+- 显示帮助: `cloud189 -h`
+- 显示版本: `cloud189 version`
+- 用户登录
+  - `cloud189 qrlogin` 浏览器打开控制台中二维码链接扫码登录
+  - `cloud189 login` 控制台中输入用户名密码登陆
+  - `cloud189 login -i {用户名} {密码}` 用户名密码登录
+- 退出登录
+  - `cloud189 logout` 将询问是否退出，`y` 表示退出
+  - `cloud189 logout -y` 或 `cloud189 logout --force` 不询问直接退出
+- 家庭云列表: `cloud189 fam` 显示家庭 ID、备注名、成员数和角色（兼容别名：`families`）
+- 跨空间转存:
+  - 个人云转家庭云: `cloud189 cp /文件 123456789:/目标目录`
+  - 家庭云转个人云: `cloud189 cp 123456789:/文件 /目标目录`
+  - 暂不支持家庭云之间转存
+- 每日签到: `cloud189 sign` 支持签到及抽奖获取空间
+- 查看空间: `cloud189 df` 查看云盘空间的使用信息
+- 文件夹创建: `cloud189 mkdir {云盘路径}` 支持多层级目录创建
+- 文件上传: `cloud189 up  -p {上传并发数默认5} -n {文件过滤表达式, 不匹配则不上传, 默认不过滤} {本地路径|http~~|fast...~~} {云盘路径}`，支持三种模式文件上传，已知网页版上传接口存在bug不支持断点续传, 例
+  - 本地上传`cloud189 up {本地路径...} {云盘路径}`，例 `cloud189 up /tmp/cloud189 /我的应用` 本地文件支持秒传
+  - http上传 `cloud189 up {http://文件...} {云盘路径}`，例 `cloud189 up https://github.com/gowsp/cloud189/releases/download/v0.4.2/cloud189_0.4.2_linux_amd64.tar.gz /我的应用`，该模式不支持10M以上的文件秒传
+  - 手动秒传 `cloud189 up {fast://文件MD5:文件大小/文件名...} {云盘路径}`，例 `cloud189 up fast://3BACAB45A36BE381390035D228BB23E0:7598080/cloud189 /我的应用`；大于 10MiB 时使用 `fast://文件MD5:sliceMD5:文件大小/文件名`。服务端未命中秒传时直接报错，不会创建空文件
+  - 单文件上传`cloud189 up --input {本地路径} --path {云盘完整文件路径} --policy {skip|overwrite}`，支持指定完整远程文件路径和同名文件处理策略
+- 文件下载: `cloud189 dl {云端路径...} {本地路径}` 支持文件夹, 支持断点续传。单文件下载可使用`-o {本地路径}`指定输出文件
+- 文件列表: `cloud189 ls [-R] {云盘路径}` 大小为`-`表示文件夹, `-R` 递归列出子目录
+- 文件信息: `cloud189 stat {云盘路径}` 查看文件或文件夹的详细信息
+- 文件统计: `cloud189 du {云盘路径}` 显示文件或文件夹的使用统计信息，如果是文件夹则列出其中每个文件的统计信息
+- 文件删除: `cloud189 rm {云盘路径...}`
+- 文件移动: `cloud189 mv {云盘路径...} {目标路径}`
+- 文件复制: `cloud189 cp {云盘路径...} {目标路径}`
+- WebDAV（待优化）: `cloud189 webdav :{端口}` 启动 webdav服务, 上传不支持10M以上的文件秒传
+- 文件共享: `cloud189 share :{端口} {云盘路径}` 指定http端口对外提供文件直链分享 
+- cli终端模式：`cloud189` 无参启动终端模式，`Ctrl + C`退出，该模式下无需输入`cloud189`即可支持以上所有命令，支持`Tab键`参数补全，并新增目录命令
+  - `cd {云盘路径}` 进入指定目录
+  - `pwd` 查看当前目录
+  - `exit` 退出终端模式
+
+## 测试
+
+默认测试全部使用内存实现或 `httptest`，不会访问真实云盘：
+
+```bash
+go test ./...
+```
+
+真实云盘生命周期测试需要显式启用；测试使用唯一目录，并在正常结束和 `t.Cleanup` 中重复清理、验证目录不存在：
+
+```bash
+CLOUD189_INTEGRATION=1 \
+CLOUD189_INTEGRATION_FAMILY={家庭ID} \
+go test -tags=integration ./pkg/app -run TestCloudLifecycle
+```
+
+`CLOUD189_INTEGRATION_FAMILY` 为空时只测试个人云。签到测试还需额外设置 `CLOUD189_INTEGRATION_SIGN=1`。
