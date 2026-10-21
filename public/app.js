@@ -83,8 +83,8 @@ async function loadLists() {
 
 // ---------- 频道 ----------
 views.channels = async (el) => {
-  el.innerHTML = `<div class="card"><div class="row"><h3 class="sp">频道 / 群组</h3><span class="muted" id="ref"></span><button id="refresh">刷新列表</button><button class="primary" id="syncAll">全部立即同步</button></div>
-  <p class="muted">★ 收藏用于标记关注；勾选「自动同步」后按开始时间自动同步；点「查看消息」可弹窗浏览视频、在线播放并手动挑选保存到云盘。修改开始时间若要对已同步过的频道生效，请勾选「重置进度」。</p><div id="list">加载中…</div></div>`;
+  el.innerHTML = `<div class="card"><div class="row chrow"><h3 class="sp">频道 / 群组</h3><span class="muted" id="ref"></span><button id="refresh">刷新列表</button><button class="primary" id="syncAll">全部立即同步</button></div>
+  <p class="muted">★ 收藏用于标记关注；勾选「自动同步」后按开始时间自动同步；点「查看消息」可弹窗浏览视频、全屏滑动播放并手动挑选保存到云盘。修改开始时间若要对已同步过的频道生效，请勾选「重置进度」。</p><div id="list">加载中…</div></div>`;
   $("#refresh").onclick = () => act(async () => { $("#refresh").disabled = true; try { const r = await post("/channels/refresh"); toast(`已刷新：${r.count} 个`); await load(); } finally { $("#refresh").disabled = false; } });
   $("#syncAll").onclick = () => act(() => post("/sync"), "已开始同步");
   async function load() {
@@ -92,14 +92,14 @@ views.channels = async (el) => {
     const channels = all.filter((c) => !c.noforwards);
     $("#ref").textContent = refreshedAt ? "上次刷新 " + fmtTime(refreshedAt) : "尚未获取，请点击刷新列表";
     if (!channels.length) { $("#list").innerHTML = `<p class="muted">暂无频道。请先完成 Telegram 登录，然后点击“刷新列表”。</p>`; return; }
-    $("#list").innerHTML = `<table><tr><th>收藏</th><th>自动同步</th><th>名称</th><th>类型</th><th>开始时间</th><th>云盘目录</th><th>状态</th><th></th></tr>${channels.map((c) => c.blocked
-      ? `<tr class="blocked" title="${esc(c.blockReason)}"><td colspan="2"><input type="checkbox" disabled></td><td>${esc(c.title)}<div class="muted">${c.username ? "@" + esc(c.username) : ""}</div></td><td>${esc(c.type)}</td><td colspan="3"><span class="tag grey">${esc(c.blockReason)}</span></td><td></td></tr>`
-      : `<tr data-id="${esc(c.id)}"><td><input type="checkbox" class="fav" ${c.fav ? "checked" : ""} title="收藏"></td><td><input type="checkbox" class="en" ${c.enabled ? "checked" : ""}></td><td>${esc(c.title)}<div class="muted">${c.username ? "@" + esc(c.username) : ""}${c.present ? "" : ' <span class="tag red">已不在对话列表</span>'}</div></td>
-        <td>${esc(c.type)}</td>
-        <td><input type="datetime-local" class="st" value="${esc(c.start)}"><label class="muted" style="display:block"><input type="checkbox" class="rs"> 重置进度</label></td>
-        <td><input type="text" class="dir" value="${esc(c.cloud_dir)}"></td>
-        <td class="muted">已传 ${c.uploaded}${c.failures ? `<br><span class="err">失败 ${c.failures}</span>` : ""}<br>last_id ${c.last_id}</td>
-        <td class="row"><button class="save">保存</button><button class="view">查看消息</button><button class="sync" ${c.enabled ? "" : "disabled"}>立即同步</button></td></tr>`).join("")}</table>`;
+    $("#list").innerHTML = `<table><tr class="chead"><th>收藏</th><th>自动同步</th><th>名称</th><th>类型</th><th>开始时间</th><th>云盘目录</th><th>状态</th><th></th></tr>${channels.map((c) => c.blocked
+      ? `<tr class="blocked" title="${esc(c.blockReason)}"><td class="c-fav" colspan="2"><input type="checkbox" disabled></td><td class="c-name">${esc(c.title)}<div class="muted">${c.username ? "@" + esc(c.username) : ""}</div></td><td class="c-type">${esc(c.type)}</td><td class="c-start" colspan="3"><span class="tag grey">${esc(c.blockReason)}</span></td><td class="c-act"></td></tr>`
+      : `<tr data-id="${esc(c.id)}"><td class="c-fav" data-label="收藏"><input type="checkbox" class="fav" ${c.fav ? "checked" : ""} title="收藏"></td><td class="c-en" data-label="自动同步"><input type="checkbox" class="en" ${c.enabled ? "checked" : ""}></td><td class="c-name" data-label="名称">${esc(c.title)}<div class="muted">${c.username ? "@" + esc(c.username) : ""}${c.present ? "" : ' <span class="tag red">已不在对话列表</span>'}</div></td>
+        <td class="c-type" data-label="类型">${esc(c.type)}</td>
+        <td class="c-start" data-label="开始时间"><input type="datetime-local" class="st" value="${esc(c.start)}"><label class="muted c-rs"><input type="checkbox" class="rs"> 重置进度</label></td>
+        <td class="c-dir" data-label="云盘目录"><input type="text" class="dir" value="${esc(c.cloud_dir)}"></td>
+        <td class="c-stat" data-label="状态">已传 ${c.uploaded}${c.failures ? `<br><span class="err">失败 ${c.failures}</span>` : ""}<br>last_id ${c.last_id}</td>
+        <td class="c-act row"><button class="save">保存</button><button class="view">查看消息</button><button class="sync" ${c.enabled ? "" : "disabled"}>立即同步</button></td></tr>`).join("")}</table>`;
     $("#list").querySelectorAll("tr[data-id]").forEach((tr) => {
       const id = tr.dataset.id;
       const title = $(".en", tr) ? tr.children[2].textContent.trim() : "";
@@ -114,64 +114,21 @@ views.channels = async (el) => {
     const ov = document.createElement("div");
     ov.className = "modal";
     ov.innerHTML = `<div class="modal-box"><div class="row modal-head"><h3 class="sp">消息列表：${esc(title)}</h3><button class="primary" id="vsave" disabled>保存选中文件</button><button id="vreels" disabled>滑动浏览（抖音式）</button><span class="muted" id="vcount"></span><button class="mclose" title="关闭（Esc）">✕</button></div>
-      <div class="mplayer" id="vplayer" hidden><video controls playsinline preload="metadata"></video><div class="row"><b class="sp" id="vptitle"></b><button id="vpick" title="选集" disabled>☰ 选集</button><button id="vpclose">关闭播放</button></div></div>
       <p id="vmsg" class="muted">加载中…</p><div class="modal-body" id="vbody"></div></div>`;
     document.body.appendChild(ov);
     document.body.style.overflow = "hidden";
-    const pv = $("#vplayer video", ov);
-    const stopPlay = () => { pv.pause(); pv.removeAttribute("src"); try { pv.load(); } catch {} $("#vplayer", ov).hidden = true; };
-    const close = () => { if (closePicker) closePicker(); stopPlay(); document.removeEventListener("keydown", onKey); ov.remove(); document.body.style.overflow = ""; closeModal = null; };
+    const close = () => { if (closePicker) closePicker(); document.removeEventListener("keydown", onKey); ov.remove(); document.body.style.overflow = ""; closeModal = null; };
     // 抖音式浏览叠在弹窗之上时，Esc 只关闭 Reels，不连弹窗一起关
     const onKey = (e) => { if (e.key === "Escape" && !document.querySelector(".reels")) close(); };
     closeModal = close;
     document.addEventListener("keydown", onKey);
     $(".mclose", ov).onclick = close;
-    $("#vpclose", ov).onclick = stopPlay;
     ov.onclick = (e) => { if (e.target === ov) close(); };
     const body = $("#vbody", ov), msgEl = $("#vmsg", ov);
     // 分页：每页 50 条（含缩略图请求，太多会卡），「加载更多」用已加载的最小消息 id 作 beforeId
     const PAGE = 50;
-    let items = [], playlist = [], hasMore = false, loading = false, curMid = null;
+    let items = [], playlist = [], hasMore = false, loading = false;
     const saveTip = (r) => (r.queued ? `已加入保存队列（前面还有 ${r.position} 个任务），会自动开始` : `已开始保存 ${r.count} 个文件，可在仪表盘查看进度`);
-    // 内嵌播放：按播放列表索引切换，选集面板据此跳转
-    async function playAt(i) {
-      const it = playlist[i];
-      if (!it) return;
-      const url = `/api/channels/${id}/video?msg=${it.id}`;
-      try {
-        const r = await fetch(url, { headers: { Range: "bytes=0-1" } });
-        if (!r.ok) {
-          let msg = "";
-          try { msg = (await r.json()).error || ""; } catch {}
-          toast(msg || `无法播放该视频（HTTP ${r.status}）`, true);
-          return;
-        }
-        try { await r.body?.cancel(); } catch {}
-      } catch (e) { toast("无法获取视频：" + e.message, true); return; }
-      curMid = it.id;
-      $("#vptitle", ov).textContent = it.fileName || it.id + ".mp4";
-      $("#vplayer", ov).hidden = false;
-      pv.src = url;
-      pv.play().catch(() => {});
-      $("#vplayer", ov).scrollIntoView({ block: "nearest", behavior: "smooth" });
-    }
-    // 选集：列出频道内全部可播放视频，点选后直接跳到该视频
-    const openPlaylist = () => {
-      if (!playlist.length) return toast("没有可播放的视频", true);
-      const cur = playlist.findIndex((x) => x.id === curMid);
-      openPicker({
-        title: `${title} · 选集`,
-        cur,
-        items: playlist.map((x) => ({
-          name: x.fileName || x.id + ".mp4",
-          sub: `${fmtSize(x.size)}　${fmtTime(x.date * 1000)}`,
-          saved: !!(x.uploaded || x.queuedSave),
-        })),
-        onPick: playAt,
-      });
-    };
-    $("#vpick", ov).onclick = openPlaylist;
-    $("#vpick", ov).disabled = false;
     const markSaved = (mid, queued) => {
       const x = items.find((it) => it.id === mid);
       if (x) { if (queued) x.queuedSave = true; else x.uploaded = true; }
@@ -187,7 +144,7 @@ views.channels = async (el) => {
       const tags = [x.uploaded ? '<span class="tag green">已上传</span>' : "", x.safety ? '<span class="tag red">安全过滤</span>' : "", x.ad ? `<span class="tag" title="${esc(x.adReason)}">广告</span>` : ""].filter(Boolean).join(" ");
       const dis = x.uploaded || x.safety;
       const off = x.ad;
-      const thumb = x.thumb ? `<img class="thumb" loading="lazy" src="/api/channels/${id}/thumb?msg=${x.id}" alt="">` : `<span class="thumb empty">无</span>`;
+      const thumb = `<span class="thumb-wrap">${x.thumb ? `<img class="thumb" loading="lazy" src="/api/channels/${id}/thumb?msg=${x.id}" alt="">` : `<span class="thumb empty">无</span>`}<i class="thumb-play"></i></span>`;
       return `<tr data-mid="${x.id}"${off ? ' data-ad="1"' : ""}><td><input type="checkbox" class="pick" ${dis || off ? "" : "checked"} ${dis ? "disabled" : ""}></td><td>${thumb}</td><td>${x.id}</td><td>${esc(x.fileName || x.id + ".mp4")}</td><td>${fmtSize(x.size)}</td><td>${fmtTime(x.date * 1000)}</td><td class="muted" style="max-width:320px;word-break:break-word">${esc(x.text)}</td><td class="tags">${tags}</td><td class="row" style="gap:6px;flex-wrap:nowrap"><button class="play" ${x.safety ? "disabled" : ""}>播放</button><button class="qs" ${x.uploaded || x.safety ? "disabled" : ""}>${x.uploaded ? "已保存" : "保存"}</button></td></tr>`;
     };
     // 表头固定，行按页追加，避免一次渲染太多行 + 缩略图请求
@@ -202,21 +159,27 @@ views.channels = async (el) => {
     };
     const refreshMsg = () => {
       const ads = items.filter((x) => x.ad).length;
-      msgEl.innerHTML = `已加载 ${items.length} 个视频（按时间倒序），其中疑似广告 ${ads} 个（已默认取消勾选）；已上传过的会标注。点「播放」内嵌预览（可点「选集」切换其他视频），点「滑动浏览」进入抖音式全屏播放，播放界面右上角可直接保存到云盘。`;
+      msgEl.innerHTML = `已加载 ${items.length} 个视频（按时间倒序），其中疑似广告 ${ads} 个（已默认取消勾选）；已上传过的会标注。点视频缩略图、缩略图上的播放图标、「播放」按钮或「滑动浏览」都会直接进入抖音式全屏播放（从该条开始，可上下滑动切换），播放界面右上角可直接保存到云盘。`;
     };
     // 新追加的行需要重新绑定缩略图/播放/勾选/单条保存
     const bindRows = (rows) => rows.forEach((tr) => {
-      const img = $("img.thumb", tr);
-      if (img) {
-        img.onerror = () => { const s = document.createElement("span"); s.className = "thumb empty"; s.textContent = "无"; img.replaceWith(s); };
-        img.onclick = () => { window.open(img.src, "_blank", "noopener"); };
+      const wrap = $(".thumb-wrap", tr);
+      if (wrap) {
+        const img = $("img.thumb", wrap);
+        if (img) img.onerror = () => { const s = document.createElement("span"); s.className = "thumb empty"; s.textContent = "无"; img.replaceWith(s); };
+        // 点击缩略图（或没有预览图时的占位格）直接进入全屏滑动浏览
+        wrap.onclick = () => {
+          const idx = playlist.findIndex((x) => x.id === +tr.dataset.mid);
+          if (idx < 0) return toast("该视频已被安全过滤，无法播放", true);
+          openReelsAt(idx);
+        };
       }
       $(".pick", tr).onchange = upd;
       const pb = $(".play", tr);
-      pb.onclick = async () => {
+      pb.onclick = () => {
         const idx = playlist.findIndex((x) => x.id === +tr.dataset.mid);
-        pb.disabled = true;
-        try { await playAt(idx); } finally { pb.disabled = false; }
+        if (idx < 0) return toast("该视频已被安全过滤，无法播放", true);
+        openReelsAt(idx);
       };
       const qb = $(".qs", tr);
       qb.onclick = () => act(async () => {
@@ -243,7 +206,6 @@ views.channels = async (el) => {
         const fresh = r.items.filter((x) => !seen.has(x.id));
         items = items.concat(fresh);
         playlist = items.filter((x) => !x.safety);
-        if (!curMid) curMid = playlist[0]?.id ?? null;
         hasMore = !!r.hasMore;
         if (fresh.length) {
           const n = tbody.children.length;
@@ -265,7 +227,6 @@ views.channels = async (el) => {
         moreBtn.textContent = "加载更多";
       }
     }
-    pv.onerror = () => { if (pv.getAttribute("src")) toast("无法播放该视频（可能是编码格式不受浏览器支持）", true); };
     $("#call", ov).onchange = () => { tbody.querySelectorAll(".pick").forEach((b) => { if (!b.disabled) b.checked = $("#call", ov).checked; }); upd(); };
     $("#vsave", ov).onclick = () => act(async () => {
       const ids = picks().map((tr) => +tr.dataset.mid);
@@ -276,13 +237,12 @@ views.channels = async (el) => {
     });
     moreBtn.onclick = loadPage;
     // 抖音式浏览：整频道已加载视频（含已上传的，便于回看；安全过滤项不列出）
-    $("#vreels", ov).onclick = () => {
+    const openReelsAt = (idx) => {
       if (!playlist.length) return toast("没有可播放的视频", true);
       const list = playlist.map((x) => ({
         name: x.fileName || x.id + ".mp4", size: x.size, date: x.date, src: `/api/channels/${id}/video?msg=${x.id}`,
       }));
-      const idx = Math.max(0, playlist.findIndex((x) => x.id === curMid));
-      openReels(list, idx, title, {
+      openReels(list, idx >= 0 ? idx : 0, title, {
         save: true,
         isSaved: (i) => !!playlist[i]?.uploaded,
         isQueued: (i) => !!playlist[i]?.queuedSave,
@@ -297,6 +257,7 @@ views.channels = async (el) => {
         },
       });
     };
+    $("#vreels", ov).onclick = () => openReelsAt(-1);
     await loadPage();
   }
   load().catch((e) => toast(e.message, true));
@@ -362,11 +323,12 @@ views.cloud = async (el) => {
 // 用视频流在浏览器端截首帧生成缩略图：懒加载、并发 2、按路径缓存
 const thumbs = new Map();
 const thumbQueue = [];
-let thumbJobs = 0, thumbEpoch = 0, thumbObs = null, reelsOpen = false;
+let thumbJobs = 0, thumbEpoch = 0, thumbObs = null, reelsOpen = false, pickerOpen = false, prefetching = false;
 function pumpThumbs() {
-  while (!reelsOpen && thumbJobs < 2 && thumbQueue.length) {
+  // 选集面板打开时也允许截帧（如在全屏播放中打开选集），但同时只跑 1 个，避免抢播放带宽
+  while ((!reelsOpen || pickerOpen) && thumbJobs < (reelsOpen ? 1 : 3) && thumbQueue.length) {
     const job = thumbQueue.shift();
-    if (job.epoch !== thumbEpoch || !job.node.isConnected) continue;
+    if (job.epoch !== thumbEpoch || (!job.apply && !job.node.isConnected)) continue;
     thumbJobs++;
     const v = document.createElement("video");
     v.muted = true; v.playsInline = true; v.preload = "auto";
@@ -375,15 +337,17 @@ function pumpThumbs() {
       if (done) return;
       done = true; clearTimeout(timer);
       v.removeAttribute("src"); try { v.load(); } catch {}
-      thumbs.set(job.file.path, url);
-      if (job.node.isConnected && job.epoch === thumbEpoch) {
-        const box = $(".vi", job.node);
-        if (url) box.innerHTML = `<img src="${url}" alt="">`;
-        else box.innerHTML = "🎬";
-      }
+      if (job.key) thumbs.set(job.key, url);
+      if (job.apply) job.apply(url);
+      else if (url && job.node.isConnected && job.epoch === thumbEpoch) $(".vi", job.node).innerHTML = `<img src="${url}" alt="">`;
       thumbJobs--; pumpThumbs();
     };
-    const timer = setTimeout(() => finish(""), 20000);
+    // 存到服务端，下次打开选集直接读图，不必再拉视频流截帧
+    const save = (blob) => {
+      if (!job.save || !blob) return;
+      fetch("/api/cloud/thumb?path=" + encodeURIComponent(job.save), { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob }).catch(() => {});
+    };
+    const timer = setTimeout(() => finish(""), 25000);
     // 截当前帧；若几乎全黑（首帧黑屏的常见情况），向后 seek 再截一次
     let retried = false;
     const grab = () => {
@@ -401,23 +365,39 @@ function pumpThumbs() {
           try { v.currentTime = Math.min(3, v.duration * .2); return; } catch {}
         }
       }
-      finish(c.toDataURL("image/jpeg", .72));
+      c.toBlob((blob) => {
+        if (!blob) return finish("");
+        save(blob);
+        const fr = new FileReader();
+        fr.onload = () => finish(String(fr.result));
+        fr.onerror = () => finish("");
+        fr.readAsDataURL(blob);
+      }, "image/jpeg", .72);
     };
     v.onloadeddata = () => { try { grab(); } catch { finish(""); } };
     v.onseeked = () => { if (retried) { try { grab(); } catch { finish(""); } } };
     v.onerror = () => finish("");
-    v.src = "/api/cloud/stream?path=" + encodeURIComponent(job.file.path);
+    v.src = job.src || "/api/cloud/stream?path=" + encodeURIComponent(job.file.path);
   }
 }
 function wantThumb(file, node, epoch) {
-  const hit = thumbs.get(file.path);
+  const hit = thumbs.get("cloud:" + file.path);
   if (hit !== undefined) { if (hit) $(".vi", node).innerHTML = `<img src="${hit}" alt="">`; return; }
-  thumbQueue.push({ file, node, epoch });
+  thumbQueue.push({ key: "cloud:" + file.path, file, save: file.path, node, epoch });
+  pumpThumbs();
+}
+// 通用截帧：把 src 处的视频首帧画到 canvas，回调 apply(dataUrl)，按 key 缓存
+// 传 savePath 时会把截帧结果保存到服务端（下次直接请求图片）
+function wantFrame(key, src, apply, savePath) {
+  const hit = thumbs.get(key);
+  if (hit !== undefined) { apply(hit); return; }
+  thumbQueue.push({ key, src, apply, save: savePath, epoch: thumbEpoch });
   pumpThumbs();
 }
 
 // ---------- 选集面板（播放界面通用） ----------
-// items: [{ name, sub, saved }]，onPick(i) 由调用方负责切换到第 i 个视频
+// items: [{ name, sub, saved, src }]，src 为视频地址时自动截首帧作为竖版缩略图
+// onPick(i) 由调用方负责切换到第 i 个视频
 function openPicker({ title, items, cur = 0, onPick }) {
   if (closePicker) closePicker();
   const ov = document.createElement("div");
@@ -428,17 +408,68 @@ function openPicker({ title, items, cur = 0, onPick }) {
     <div class="picker-list"></div></div>`;
   document.body.appendChild(ov);
   const listEl = $(".picker-list", ov), qEl = $(".picker-search input", ov);
-  const close = () => { document.removeEventListener("keydown", onKey, true); ov.remove(); closePicker = null; };
+  pickerOpen = true;
+  let obs = null;
+  const close = () => {
+    document.removeEventListener("keydown", onKey, true);
+    if (obs) obs.disconnect();
+    pickerOpen = false; prefetching = false; pumpThumbs();
+    ov.remove(); closePicker = null;
+  };
   const pick = (i) => { close(); if (onPick) onPick(i); };
   const render = (kw = "") => {
     const q = kw.trim().toLowerCase();
     const rows = items.map((it, i) => ({ it, i })).filter(({ it }) => !q || String(it.name || "").toLowerCase().includes(q));
     if (!rows.length) { listEl.innerHTML = `<p class="muted" style="padding:14px">没有匹配的选集</p>`; return; }
     listEl.innerHTML = rows.map(({ it, i }) => `<button class="pitem${i === cur ? " on" : ""}" data-i="${i}">
-      <span class="pi">${i + 1}</span>
+      <span class="pth" data-i="${i}"><span class="pth-ph">▶</span></span>
       <span class="pn"><span class="pt">${esc(it.name)}</span>${it.sub ? `<span class="pm">${esc(it.sub)}</span>` : ""}</span>
       ${i === cur ? '<span class="tag green">播放中</span>' : it.saved ? '<span class="tag">已保存</span>' : ""}</button>`).join("");
     listEl.querySelectorAll(".pitem").forEach((b) => (b.onclick = () => pick(+b.dataset.i)));
+    // 竖版缩略图：优先读服务端已缓存的截图（秒开），没有才截帧；播放器打开时也允许（pickerOpen）
+    if (obs) obs.disconnect();
+    obs = new IntersectionObserver((es) => es.forEach((e) => {
+      if (!e.isIntersecting) return;
+      const box = e.target, it = items[+box.dataset.i];
+      obs.unobserve(box);
+      if (!it) return;
+      const put = (url) => {
+        if (!url || !box.isConnected) return;
+        const img = new Image();
+        img.src = url; img.alt = "";
+        box.innerHTML = ""; box.appendChild(img);
+      };
+      if (it.poster) return put(it.poster); // 已有封面图（如频道消息缩略图），直接使用
+      const grab = () => wantFrame(it.key || it.src, it.src, put, it.path);
+      if (it.path) {
+        const img = new Image();
+        img.onload = () => { thumbs.set(it.key || it.src, img.src); put(img.src); };
+        img.onerror = grab;
+        img.src = "/api/cloud/thumb?path=" + encodeURIComponent(it.path);
+      } else if (it.src) grab();
+    }), { root: listEl, rootMargin: "160px" });
+    listEl.querySelectorAll(".pth").forEach((n) => obs.observe(n));
+    // 后台预取：打开面板后把尚未缓存的缩略图逐个后台请求，滚动到哪都有图
+    if (!prefetching) {
+      prefetching = true;
+      const targets = items.filter((it) => it.path).slice(0, 300);
+      (async () => {
+        for (const it of targets) {
+          if (!listEl.isConnected || !ov.isConnected) break;
+          const key = it.key || it.src;
+          if (thumbs.get(key)) continue;
+          const url = await new Promise((res) => {
+            const img = new Image();
+            img.onload = () => res(img.src);
+            img.onerror = () => res("");
+            img.src = "/api/cloud/thumb?path=" + encodeURIComponent(it.path);
+          });
+          if (url) thumbs.set(key, url);
+          else wantFrame(key, it.src, () => {}, it.path); // 未缓存则补截一帧并存盘，下次秒开
+        }
+        prefetching = false;
+      })();
+    }
     const on = $(".pitem.on", listEl);
     if (on) {
       const top = on.getBoundingClientRect().top - listEl.getBoundingClientRect().top + listEl.scrollTop;
@@ -455,6 +486,43 @@ function openPicker({ title, items, cur = 0, onPick }) {
   render();
 }
 
+// 双击左/右半屏快退/快进 10 秒；单击仍执行 onTap（如暂停/播放）
+function bindQuickSeek(video, host, onTap) {
+  const STEP = 10;
+  const tip = document.createElement("div");
+  tip.className = "seek-tip";
+  host.appendChild(tip);
+  let down = null, lastTap = 0, tapTimer = 0, hideTimer = 0;
+  const showTip = (back) => {
+    tip.textContent = back ? "« 快退 10 秒" : "快进 10 秒 »";
+    tip.className = "seek-tip show " + (back ? "l" : "r");
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => (tip.className = "seek-tip " + (back ? "l" : "r")), 600);
+  };
+  video.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+  // 有些浏览器双击视频会默认全屏，这里拦掉
+  video.addEventListener("dblclick", (e) => e.preventDefault());
+  video.addEventListener("pointerup", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const moved = down && (Math.abs(e.clientX - down.x) > 8 || Math.abs(e.clientY - down.y) > 8);
+    down = null;
+    if (moved) { lastTap = 0; return; } // 滑动翻页/拖动进度不当作点击
+    const now = Date.now();
+    if (now - lastTap < 280) {
+      lastTap = 0;
+      clearTimeout(tapTimer); tapTimer = 0; // 取消双击第一下触发的单击动作
+      const r = video.getBoundingClientRect();
+      const back = e.clientX - r.left < r.width / 2;
+      if (isFinite(video.duration) && video.duration > 0) {
+        video.currentTime = Math.min(Math.max(0, video.currentTime + (back ? -STEP : STEP)), Math.max(0, video.duration - .05));
+      }
+      showTip(back);
+    } else {
+      lastTap = now;
+      if (onTap) tapTimer = setTimeout(() => { tapTimer = 0; onTap(); }, 280);
+    }
+  });
+}
 function openReels(vids, start, title, opts = {}) {
   if (closeReels) closeReels(true);
   const srcOf = (f) => f.src || "/api/cloud/stream?path=" + encodeURIComponent(f.path);
@@ -468,6 +536,11 @@ function openReels(vids, start, title, opts = {}) {
     <div class="reel-bar" title="拖动调整进度"><i></i></div></section>`).join("")}</div>`;
   document.body.appendChild(ov);
   document.body.style.overflow = "hidden";
+  // 手机浏览器地址栏/工具栏会让 100vh 高于可视区域，导致底部进度条被挤出屏幕；按可视视口高度校正
+  const vv = window.visualViewport;
+  const fitHeight = () => { ov.style.height = (vv ? vv.height : window.innerHeight) + "px"; };
+  fitHeight();
+  if (vv) vv.addEventListener("resize", fitHeight);
   reelsOpen = true; // 播放时暂停缩略图截帧，避免抢占带宽
   thumbQueue.length = 0;
   const scroller = $(".reels-scroll", ov), secs = [...ov.querySelectorAll(".reel")];
@@ -494,7 +567,7 @@ function openReels(vids, start, title, opts = {}) {
   secs.forEach((s) => {
     const v = $("video", s), flag = $(".reel-play", s), load = $(".reel-load", s);
     const bar = $(".reel-bar", s), fill = $(".reel-bar i", s);
-    v.onclick = () => (v.paused ? v.play().catch(() => {}) : v.pause());
+    bindQuickSeek(v, s, () => (v.paused ? v.play().catch(() => {}) : v.pause()));
     v.onplay = () => { flag.style.opacity = 0; };
     v.onpause = () => { flag.style.opacity = 1; };
     v.onwaiting = () => { load.style.display = "block"; };
@@ -535,6 +608,7 @@ function openReels(vids, start, title, opts = {}) {
   const close = () => {
     if (closePicker) closePicker();
     io.disconnect(); document.removeEventListener("keydown", onKey);
+    if (vv) vv.removeEventListener("resize", fitHeight);
     secs.forEach((s) => { const v = $("video", s); v.pause(); v.removeAttribute("src"); try { v.load(); } catch {} });
     ov.remove(); document.body.style.overflow = document.querySelector(".modal") ? "hidden" : ""; closeReels = null; reelsOpen = false; pumpThumbs();
   };
@@ -581,6 +655,9 @@ function openReels(vids, start, title, opts = {}) {
       name: f.name,
       sub: `${fmtSize(f.size)}　${fmtTime(f.modifiedAt || (f.date ? f.date * 1000 : 0))}`,
       saved: !!(opts.isSaved && opts.isSaved(i)) || !!(opts.isQueued && opts.isQueued(i)),
+      src: srcOf(f),
+      key: f.path ? "cloud:" + f.path : srcOf(f),
+      path: f.path || "",
     })),
     onPick: jump,
   });
@@ -678,9 +755,10 @@ views.settings = async (el) => {
   <div class="card"><h3>同步</h3>${f("intervalMinutes", "同步间隔（分钟，0 = 仅手动）", "number", 'min="0"')}${f("concurrency", "并发数（同时处理的视频数）", "number", 'min="1" max="10"')}${f("maxFileSizeMB", "最大文件大小（MB）", "number", 'min="1"')}${f("cloudRoot", "云盘根目录")}${f("timezone", "时区")}</div>
   <div class="card"><h3>Telegram 连接</h3><label class="f"><span>传输方式</span><select name="transport"><option value="tcp">TCP（默认）</option><option value="wss">WebSocket (WSS)</option></select></label>${cb("autoFallbackWss", "TCP 连接失败时自动回退 WSS")}
    <label class="f"><span>代理</span><select name="proxyType"><option value="">不使用</option><option value="socks5">SOCKS5</option><option value="mtproxy">MTProxy</option></select></label>${f("proxyHost", "代理地址")}${f("proxyPort", "代理端口", "number")}${f("proxyUser", "SOCKS5 用户名（可选）")}${f("proxyPass", "SOCKS5 密码（可选）", "password")}${f("proxySecret", "MTProxy secret")}</div>
+  <div class="card"><h3>天翼云盘代理（可选）</h3><label class="f"><span>代理类型</span><select name="cloudProxyType"><option value="">不使用</option><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select></label>${f("cloudProxyHost", "代理地址")}${f("cloudProxyPort", "代理端口", "number")}${f("cloudProxyUser", "用户名（可选）")}${f("cloudProxyPass", "密码（可选）", "password")}<p class="muted">用于访问天翼云盘（登录、列目录、上传、播放），与上面的 Telegram 代理相互独立。</p></div>
   <div class="card"><h3>通知（可选）</h3>${f("webhookUrl", "Webhook 地址（POST JSON）", "url")}${f("tgBotToken", "Telegram Bot Token", "password")}${f("tgBotChatId", "Telegram Chat ID")}${cb("notifyOnUpload", "上传成功时通知")}${cb("notifyOnFailure", "失败时通知")}<button type="button" id="nt">发送测试通知</button></div>
   </div><button class="primary" type="submit">保存设置</button></form>`;
-  $("[name=transport]").value = s.transport; $("[name=proxyType]").value = s.proxyType;
+  $("[name=transport]").value = s.transport; $("[name=proxyType]").value = s.proxyType; $("[name=cloudProxyType]").value = s.cloudProxyType;
   $("#sf").onsubmit = (e) => { e.preventDefault(); const b = {}; for (const i of e.target.elements) { if (!i.name) continue; b[i.name] = i.type === "checkbox" ? i.checked : i.value; } act(() => api("/settings", { method: "PUT", body: b }), "已保存"); };
   $("#nt").onclick = () => act(() => post("/notify/test"), "已发送（请检查接收端）");
 };

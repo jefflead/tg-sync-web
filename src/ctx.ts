@@ -1,7 +1,7 @@
 import path from "path";
 import fs from "fs";
 import { kvGet, kvSet, getSettings } from "./db";
-import { CloudApi, MockCloud, RealCloud } from "./cloud";
+import { CloudApi, MockCloud, RealCloud, cloudProxyUrl } from "./cloud";
 import { TgClientApi } from "./tg/types";
 import { MockTg } from "./tg/mock";
 import { RealTg } from "./tg/real";
@@ -21,11 +21,20 @@ function resolveCloud189Bin(): string {
 }
 export const CLOUD189_BIN = resolveCloud189Bin();
 
-let cloud: CloudApi;
+let cloud: CloudApi | undefined;
 export function getCloud(): CloudApi {
-  if (!cloud) cloud = MOCK ? new MockCloud(path.join(DATA_DIR, "mockcloud")) : new RealCloud(CLOUD189_BIN, path.join(DATA_DIR, "cloud189", "config.json"));
+  if (!cloud) {
+    if (MOCK) cloud = new MockCloud(path.join(DATA_DIR, "mockcloud"));
+    else {
+      const s = getSettings();
+      const proxy = cloudProxyUrl({ type: s.cloudProxyType, host: s.cloudProxyHost, port: s.cloudProxyPort, user: s.cloudProxyUser, pass: s.cloudProxyPass });
+      cloud = new RealCloud(CLOUD189_BIN, path.join(DATA_DIR, "cloud189", "config.json"), proxy);
+    }
+  }
   return cloud;
 }
+/** 代理等连接参数变更后重建实例（会终止常驻 share 进程） */
+export function resetCloud() { cloud?.shutdown?.(); cloud = undefined; }
 
 export function apiCreds(): { apiId: number; apiHash: string; source: "env" | "ui" | "none" } {
   const eid = process.env.TG_API_ID, eh = process.env.TG_API_HASH;

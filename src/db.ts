@@ -9,12 +9,14 @@ export interface Settings {
   intervalMinutes: number; concurrency: number; maxFileSizeMB: number; cloudRoot: string; timezone: string;
   transport: "tcp" | "wss"; autoFallbackWss: boolean;
   proxyType: "" | "socks5" | "mtproxy"; proxyHost: string; proxyPort: number; proxyUser: string; proxyPass: string; proxySecret: string;
+  cloudProxyType: "" | "http" | "socks5"; cloudProxyHost: string; cloudProxyPort: number; cloudProxyUser: string; cloudProxyPass: string;
   webhookUrl: string; tgBotToken: string; tgBotChatId: string; notifyOnUpload: boolean; notifyOnFailure: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
   intervalMinutes: 120, concurrency: 3, maxFileSizeMB: 4096, cloudRoot: "/Telegram", timezone: "Asia/Shanghai",
   transport: "tcp", autoFallbackWss: true,
   proxyType: "", proxyHost: "", proxyPort: 1080, proxyUser: "", proxyPass: "", proxySecret: "",
+  cloudProxyType: "", cloudProxyHost: "", cloudProxyPort: 7890, cloudProxyUser: "", cloudProxyPass: "",
   webhookUrl: "", tgBotToken: "", tgBotChatId: "", notifyOnUpload: false, notifyOnFailure: true,
 };
 

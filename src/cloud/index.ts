@@ -2,7 +2,10 @@ import { spawn, ChildProcess } from "child_process";
 import fs from "fs";
 import path from "path";
 import net from "net";
+import http from "http";
+import https from "https";
 import { Readable } from "stream";
+import { ProxyAgent } from "proxy-agent";
 import { info, warn } from "../log";
 import { sleep } from "../util";
 
@@ -13,6 +16,16 @@ export interface UploadResult { ok: boolean; out: string }
 export interface CloudFile { name: string; path: string; size: number; isDir: boolean; modifiedAt: string; isVideo: boolean }
 export interface CloudListing { path: string; parent: string | null; files: CloudFile[] }
 export interface OpenStream { status: number; headers: Record<string, string>; stream: Readable }
+
+/** 天翼云盘访问代理（独立于 Telegram 代理） */
+export interface CloudProxy { type: "" | "http" | "socks5"; host: string; port: number; user: string; pass: string }
+
+/** 拼出代理 URL，未配置返回空串 */
+export function cloudProxyUrl(p?: CloudProxy | null): string {
+  if (!p || !p.type || !p.host || !p.port) return "";
+  const auth = p.user ? `${encodeURIComponent(p.user)}:${encodeURIComponent(p.pass)}@` : "";
+  return `${p.type}://${auth}${p.host}:${p.port}`;
+}
 
 export interface CloudApi {
   isLoggedIn(): Promise<{ loggedIn: boolean; detail: string }>;
@@ -36,9 +49,25 @@ const extOf = (p: string) => path.extname(p).replace(/^\.,?/, ".").replace(/^\./
 export const isVideoPath = (p: string) => extOf(p) in VIDEO_MIME;
 const mimeOf = (p: string) => VIDEO_MIME[extOf(p)] || "application/octet-stream";
 
-function run(bin: string, args: string[], timeoutMs: number): Promise<{ code: number; out: string }> {
+/** 代理环境变量：cloud189 走 http.DefaultTransport → 只认进程环境变量 */
+function proxyEnv(proxyUrl: string): NodeJS.ProcessEnv {
+  if (!proxyUrl) return process.env;
+  return {
+    ...process.env,
+    HTTP_PROXY: proxyUrl, HTTPS_PROXY: proxyUrl, ALL_PROXY: proxyUrl,
+    http_proxy: proxyUrl, https_proxy: proxyUrl, all_proxy: proxyUrl,
+    // share 服务监听在本机回环，必须直连
+    NO_PROXY: "127.0.0.1,localhost,::1", no_proxy: "127.0.0.1,localhost,::1",
+  };
+}
+
+const isLoopback = (u: string) => {
+  try { const h = new URL(u).hostname; return h === "127.0.0.1" || h === "localhost" || h === "::1" || h === "[::1]"; } catch { return false; }
+};
+
+function run(bin: string, args: string[], timeoutMs: number, env?: NodeJS.ProcessEnv): Promise<{ code: number; out: string }> {
   return new Promise((res) => {
-    const p = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"], env });
     let out = "";
     p.stdout.on("data", (d) => (out += d));
     p.stderr.on("data", (d) => (out += d));
@@ -81,24 +110,57 @@ function waitPort(port: number, timeoutMs: number): Promise<void> {
 }
 const encodePath = (p: string) => p.split("/").map((s) => encodeURIComponent(s)).join("/");
 
+interface RawResp { status: number; headers: http.IncomingHttpHeaders; stream: Readable }
+
+/** 用 http/https 发 GET（可带代理 agent），返回未消费的响应流 */
+function requestUrl(url: string, opts: { headers?: Record<string, string>; agent?: http.Agent; timeoutMs?: number } = {}): Promise<RawResp> {
+  return new Promise((res, rej) => {
+    const u = new URL(url);
+    const mod = u.protocol === "https:" ? https : http;
+    const req = mod.request(u, { method: "GET", headers: opts.headers, agent: opts.agent }, (r) => {
+      req.setTimeout(0); // 已连上：视频流可能长时间无数据，不能按连接超时断开
+      res({ status: r.statusCode || 0, headers: r.headers, stream: r });
+    });
+    req.on("error", rej);
+    req.setTimeout(opts.timeoutMs ?? 30000, () => req.destroy(new Error("请求超时")));
+    req.end();
+  });
+}
+
+function readAll(s: Readable): Promise<Buffer> {
+  return new Promise((res, rej) => {
+    const bufs: Buffer[] = [];
+    s.on("data", (c) => bufs.push(Buffer.from(c)));
+    s.on("end", () => res(Buffer.concat(bufs)));
+    s.on("error", rej);
+  });
+}
+
 export class RealCloud implements CloudApi {
   private qr: QrStatus = { state: "idle", url: null, message: "" };
   private proc: ChildProcess | null = null;
   private shareProc: ChildProcess | null = null;
   private sharePort = 0;
   private shareP: Promise<number> | null = null;
-  constructor(private bin: string, private configPath: string) { fs.mkdirSync(path.dirname(configPath), { recursive: true }); }
+  private env: NodeJS.ProcessEnv;
+  private agent: http.Agent | undefined;
+  constructor(private bin: string, private configPath: string, private proxyUrl = "") {
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    this.env = proxyEnv(proxyUrl);
+    // 本机回环（share 服务）直连，其余请求走代理
+    if (proxyUrl) this.agent = new ProxyAgent({ getProxyForUrl: (u) => (isLoopback(u) ? "" : proxyUrl) });
+  }
   private a(args: string[]) { return [...args, "--config", this.configPath]; }
 
   async isLoggedIn() {
     if (!fs.existsSync(this.configPath) || fs.statSync(this.configPath).size === 0) return { loggedIn: false, detail: "未登录" };
-    const r = await run(this.bin, this.a(["df"]), 30000);
+    const r = await run(this.bin, this.a(["df"]), 30000, this.env);
     return { loggedIn: r.code === 0, detail: r.out.trim().slice(0, 500) };
   }
   startQr() {
     if (this.proc) { this.proc.kill("SIGKILL"); this.proc = null; }
     this.qr = { state: "starting", url: null, message: "正在获取二维码…" };
-    const p = spawn(this.bin, this.a(["qrlogin"]), { stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawn(this.bin, this.a(["qrlogin"]), { stdio: ["ignore", "pipe", "pipe"], env: this.env });
     this.proc = p;
     let buf = "";
     const onData = (d: Buffer) => {
@@ -123,9 +185,9 @@ export class RealCloud implements CloudApi {
   qrStatus() { return this.qr; }
   async fetchQrImage() {
     if (!this.qr.url) throw new Error("没有二维码");
-    const r = await fetch(this.qr.url, { headers: { "User-Agent": "Mozilla/5.0" } });
-    if (!r.ok) throw new Error("获取二维码失败 HTTP " + r.status);
-    return { type: r.headers.get("content-type") || "image/jpeg", body: Buffer.from(await r.arrayBuffer()) };
+    const r = await requestUrl(this.qr.url, { headers: { "User-Agent": "Mozilla/5.0" }, agent: this.agent, timeoutMs: 20000 });
+    if (r.status !== 200) { r.stream.destroy(); throw new Error("获取二维码失败 HTTP " + r.status); }
+    return { type: String(r.headers["content-type"] || "image/jpeg"), body: await readAll(r.stream) };
   }
   async logout() {
     if (this.proc) this.proc.kill("SIGKILL");
@@ -136,15 +198,15 @@ export class RealCloud implements CloudApi {
   async mkdir(p: string) {
     // 逐级创建（已存在会报错，忽略）
     const parts = p.split("/").filter(Boolean);
-    for (let i = 1; i <= parts.length; i++) await run(this.bin, this.a(["mkdir", "/" + parts.slice(0, i).join("/")]), 60000);
+    for (let i = 1; i <= parts.length; i++) await run(this.bin, this.a(["mkdir", "/" + parts.slice(0, i).join("/")]), 60000, this.env);
   }
   async upload(file: string, destPath: string): Promise<UploadResult> {
-    const r = await run(this.bin, this.a(["up", "-j", "--policy", "skip", "--path", destPath, "--input", file]), 6 * 3600e3);
+    const r = await run(this.bin, this.a(["up", "-j", "--policy", "skip", "--path", destPath, "--input", file]), 6 * 3600e3, this.env);
     const ok = r.code === 0 && !/"ok":\s*false/.test(r.out);
     return { ok, out: r.out.trim().slice(0, 1000) };
   }
   async list(p: string): Promise<CloudListing> {
-    const r = await run(this.bin, this.a(["-j", "ls", p]), 120000);
+    const r = await run(this.bin, this.a(["-j", "ls", p]), 120000, this.env);
     const arr = parseJsonArray(r.out);
     const files = sortFiles(arr.filter((x) => x && x.path).map((x) => ({
       name: String(x.name ?? ""), path: String(x.path), size: +x.size || 0,
@@ -154,14 +216,25 @@ export class RealCloud implements CloudApi {
   }
   async stream(p: string, range?: string): Promise<OpenStream> {
     const port = await this.ensureShare();
-    const url = `http://127.0.0.1:${port}/${encodePath(p)}`;
-    const r = await fetch(url, { headers: range ? { Range: range } : {}, redirect: "follow" });
-    const headers: Record<string, string> = { "Content-Type": mimeOf(p), "Accept-Ranges": "bytes", "Cache-Control": "no-store" };
-    for (const [k, out] of [["content-range", "Content-Range"], ["content-length", "Content-Length"]] as const) {
-      const v = r.headers.get(k); if (v) headers[out] = v;
+    let url = `http://127.0.0.1:${port}/${encodePath(p)}`;
+    const headers: Record<string, string> = range ? { Range: range } : {};
+    // share 服务会 302 到天翼直链，手动跟随：本机请求直连，直链走代理
+    let r: RawResp | undefined;
+    for (let hop = 0; hop < 5; hop++) {
+      r = await requestUrl(url, { headers, agent: isLoopback(url) ? undefined : this.agent, timeoutMs: 60000 });
+      const loc = r.headers.location;
+      if (![301, 302, 303, 307, 308].includes(r.status) || !loc) break;
+      r.stream.destroy();
+      url = new URL(loc, url).toString();
+      r = undefined;
     }
-    if (r.status === 206 && !headers["Content-Range"]) throw new Error("分享服务未返回分片信息");
-    return { status: r.status, headers, stream: Readable.fromWeb(r.body as any) };
+    if (!r) throw new Error("分享服务重定向次数过多");
+    const out: Record<string, string> = { "Content-Type": mimeOf(p), "Accept-Ranges": "bytes", "Cache-Control": "no-store" };
+    for (const [k, h] of [["content-range", "Content-Range"], ["content-length", "Content-Length"]] as const) {
+      const v = r.headers[k]; if (v) out[h] = String(v);
+    }
+    if (r.status === 206 && !out["Content-Range"]) throw new Error("分享服务未返回分片信息");
+    return { status: r.status, headers: out, stream: r.stream };
   }
   /** 常驻文件分享服务（仅监听本机回环），返回端口 */
   private ensureShare(): Promise<number> {
@@ -169,7 +242,7 @@ export class RealCloud implements CloudApi {
     if (this.shareP) return this.shareP;
     this.shareP = (async () => {
       const port = await freePort();
-      const p = spawn(this.bin, this.a(["share", `127.0.0.1:${port}`, "/"]), { stdio: ["ignore", "pipe", "pipe"] });
+      const p = spawn(this.bin, this.a(["share", `127.0.0.1:${port}`, "/"]), { stdio: ["ignore", "pipe", "pipe"], env: this.env });
       this.shareProc = p; this.sharePort = port;
       p.on("close", () => { if (this.shareProc === p) { this.shareProc = null; this.sharePort = 0; } });
       p.on("error", () => { if (this.shareProc === p) { this.shareProc = null; this.sharePort = 0; } });
@@ -184,7 +257,7 @@ export class RealCloud implements CloudApi {
     if (this.shareProc) { this.shareProc.kill("SIGKILL"); }
     this.shareProc = null; this.sharePort = 0;
   }
-  shutdown() { if (this.proc) this.proc.kill("SIGKILL"); this.stopShare(); }
+  shutdown() { if (this.proc) this.proc.kill("SIGKILL"); this.stopShare(); (this.agent as any)?.destroy?.(); }
 }
 
 // MOCK：扫码后约 6 秒自动登录；上传复制到 data/mockcloud；文件名含“敏感词”时拒绝。

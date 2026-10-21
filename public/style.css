@@ -37,8 +37,9 @@ td input[type=text]{min-width:160px}td input[type=datetime-local]{width:180px}
 .vitem[data-vid] .vi{width:64px;height:38px;display:flex;align-items:center;justify-content:center;background:#eef3fa;border-radius:5px;overflow:hidden;flex:none}
 
 /* ---------- 抖音式全屏滑动播放器 ---------- */
-.reels{position:fixed;inset:0;background:#000;z-index:70;display:flex;flex-direction:column}
-.reels-bar{display:flex;align-items:center;gap:10px;padding:8px 12px;color:#eee;font-size:13px;position:absolute;top:0;left:0;right:0;z-index:2;background:linear-gradient(#000c,#0000)}
+/* 用 dvh（可视视口高度）避免手机地址栏/工具栏把底部进度条挤出屏幕外 */
+.reels{position:fixed;top:0;left:0;right:0;height:100vh;height:100dvh;background:#000;z-index:70;display:flex;flex-direction:column;overflow:hidden}
+.reels-bar{display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:calc(8px + env(safe-area-inset-top,0px));color:#eee;font-size:13px;position:absolute;top:0;left:0;right:0;z-index:2;background:linear-gradient(#000c,#0000)}
 .reels-bar .vtitle{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .reels-bar button{background:rgba(255,255,255,.16);border:none;color:#fff;border-radius:6px;padding:5px 10px;cursor:pointer}
 .vpos{color:#bbb;font-size:12px}
@@ -47,13 +48,19 @@ td input[type=text]{min-width:160px}td input[type=datetime-local]{width:180px}
 .reel video{width:100%;height:100%;object-fit:contain;background:#000}
 .reel-load{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#ddd;font-size:13px;pointer-events:none}
 .reel-play{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#fff;font-size:56px;opacity:0;pointer-events:none;transition:opacity .2s;text-shadow:0 2px 12px #000a}
-.reel-meta{position:absolute;left:0;right:0;bottom:26px;padding:0 16px;color:#fff;display:flex;flex-direction:column;gap:3px;pointer-events:none;text-shadow:0 1px 6px #000a}
+.reel-meta{position:absolute;left:0;right:0;bottom:42px;padding:0 16px;color:#fff;display:flex;flex-direction:column;gap:3px;pointer-events:none;text-shadow:0 1px 6px #000a}
 .reel-meta b{font-size:15px;font-weight:600;word-break:break-all}
 .reel-meta span{font-size:12px;color:#ddd}
-.reel-bar{position:absolute;left:0;right:0;bottom:0;height:22px;cursor:pointer;touch-action:none;z-index:3}
-.reel-bar::before{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:#ffffff33;transition:height .12s}
-.reel-bar i{position:absolute;left:0;bottom:0;height:3px;width:0;background:#fff;transition:height .12s}
-.reel-bar:hover::before,.reel-bar:hover i,.reel-bar.on::before,.reel-bar.on i{height:6px}
+/* 双击快进/快退提示：落在左/右半屏 */
+.seek-tip{position:absolute;top:50%;transform:translate(-50%,-50%);padding:10px 14px;border-radius:8px;background:#000000b3;color:#fff;font-size:14px;opacity:0;pointer-events:none;transition:opacity .18s;z-index:4;white-space:nowrap}
+.seek-tip.l{left:25%}
+.seek-tip.r{left:75%}
+.seek-tip.show{opacity:1}
+/* 进度条上移并加高，保证手机端无需下拉即可看到、也更容易拖动 */
+.reel-bar{position:absolute;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);height:30px;cursor:pointer;touch-action:none;z-index:3}
+.reel-bar::before{content:"";position:absolute;left:0;right:0;bottom:12px;height:4px;border-radius:2px;background:#ffffff40;transition:height .12s,bottom .12s}
+.reel-bar i{position:absolute;left:0;bottom:12px;height:4px;border-radius:2px;width:0;background:#fff;transition:height .12s,bottom .12s}
+.reel-bar:hover::before,.reel-bar:hover i,.reel-bar.on::before,.reel-bar.on i{height:7px;bottom:11px}
 .reel-bar.on i{background:#2196f3}
 .reels-bar .vtime{color:#ddd;font-size:12px;font-variant-numeric:tabular-nums;flex:none}
 
@@ -69,7 +76,9 @@ td input[type=text]{min-width:160px}td input[type=datetime-local]{width:180px}
 .pitem{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:none;border-bottom:1px solid #f3f5f8;border-radius:0;padding:10px 14px;cursor:pointer;font:inherit}
 .pitem:hover{background:#f7faff}.pitem.on{background:#eaf4ff}
 .picker-list .pitem:last-child{border-bottom:none}
-.pitem .pi{flex:none;width:26px;color:#aab;font-size:12px;font-variant-numeric:tabular-nums;text-align:right}
+.pitem .pth{flex:none;width:44px;height:78px;border-radius:5px;overflow:hidden;background:#1b1f26;display:flex;align-items:center;justify-content:center;color:#8894a5;font-size:12px}
+.pitem .pth img{width:100%;height:100%;object-fit:cover;display:block}
+.pitem .pth-ph{pointer-events:none}
 .pitem .pn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .pitem .pt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 .pitem .pm{color:#999;font-size:12px}
@@ -82,21 +91,22 @@ td input[type=text]{min-width:160px}td input[type=datetime-local]{width:180px}
 .modal-head h3{margin:0;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .modal-box #vmsg{padding:10px 18px 0;margin:0}
 .modal-body{padding:10px 18px 16px;overflow:auto;flex:1;min-height:0}
-.mplayer{padding:12px 18px;background:#111;border-bottom:1px solid #222}
-.mplayer video{width:100%;max-height:46vh;background:#000;border-radius:6px;display:block}
-.mplayer .row{margin-top:8px;color:#ddd}
-.mplayer .row b{color:#fff;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .modal-body td .play{padding:4px 10px}
-.modal-body img.thumb{width:96px;height:54px;object-fit:cover;border-radius:4px;background:#eef;display:block;cursor:zoom-in}
-.modal-body span.thumb.empty{display:flex;align-items:center;justify-content:center;width:96px;height:54px;border-radius:4px;background:#f3f4f8;color:#aab;font-size:12px}
+.thumb-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;overflow:hidden;cursor:pointer}
+.thumb-play{position:absolute;width:26px;height:26px;border-radius:50%;background:#000000a0;pointer-events:none;transition:transform .15s,background .15s}
+.thumb-play::after{content:"";position:absolute;left:10px;top:7px;border-style:solid;border-width:6px 0 6px 9px;border-color:transparent transparent transparent #fff}
+.thumb-wrap:hover .thumb-play{background:#2d8cf0d0;transform:scale(1.1)}
+.thumb-wrap img.thumb{width:54px;height:96px;object-fit:cover;border-radius:4px;background:#eef;display:block;cursor:pointer}
+.modal-body span.thumb.empty{display:flex;align-items:center;justify-content:center;width:54px;height:96px;border-radius:4px;background:#f3f4f8;color:#aab;font-size:12px}
 
 /* ---------- 手机端适配 ---------- */
 @media (max-width:720px){
   header{flex-wrap:wrap;height:auto;padding:8px 10px;gap:8px}
   .brand{font-size:15px}
-  nav{gap:2px;order:3;width:100%}
-  nav a{padding:6px 9px;font-size:13px}
-  header form{position:absolute;right:10px;top:8px}
+  nav{flex:1 1 100%;gap:2px;order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  nav::-webkit-scrollbar{display:none}
+  nav a{padding:6px 9px;font-size:13px;white-space:nowrap;flex:none}
+  header form{margin-left:auto;flex:none}
   main{margin:12px auto;padding:0 10px}
   .card{padding:14px 14px;border-radius:8px;margin-bottom:12px}
   .card h3{font-size:15px}
@@ -109,14 +119,65 @@ td input[type=text]{min-width:160px}td input[type=datetime-local]{width:180px}
   .logs{height:60vh}
   #toast{left:10px;right:10px;bottom:10px}#toast div{max-width:none}
   .qr{width:180px;height:180px}
+  /* 频道页顶部：标题独占一行，刷新时间另起一行，两个按钮并排等宽 */
+  .card .row.chrow{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+  .card .row.chrow .sp{grid-column:1/-1;flex:none}
+  .card .row.chrow #ref{grid-column:1/-1;font-size:12px;word-break:break-all}
+  .card .row.chrow button{width:100%;margin:0}
   .vitem{padding:13px 12px}
   .modal{padding:0}
   .modal-box{width:100%;max-height:100vh;height:100%;border-radius:0}
-  .modal-head{gap:8px;flex-wrap:nowrap;padding:10px 12px}
-  .modal-head .sp{flex-basis:auto;min-width:0}
-  .modal-head h3{min-width:0}
-  .modal-head button,.modal-head .btn{padding:7px 10px;font-size:13px;flex:none}
-  .mplayer video{max-height:38vh}
+  .modal-head{gap:8px;flex-wrap:wrap;padding:10px 12px}
+  .modal-head .sp{flex:1 1 100%;min-width:0}
+  .modal-head h3{min-width:0;font-size:15px}
+  .modal-head button,.modal-head .btn{padding:8px 10px;font-size:13px;flex:0 0 auto}
+  .modal-head .mclose{margin-left:auto}
+  /* 频道列表：表格改为卡片，避免横向滚动 */
+  #list table{display:block;overflow:visible;white-space:normal}
+  #list tbody{display:block}
+  #list tr.chead{display:none}
+  #list tr[data-id],#list tr.blocked{display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:10px 12px;border:1px solid #e6ebf2;border-radius:10px;padding:12px;margin-bottom:10px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+  #list tr[data-id]>td,#list tr.blocked>td{display:flex;flex-direction:column;gap:4px;border:none;padding:0;min-width:0;white-space:normal}
+  #list td.c-name{order:1;grid-column:1/-1;font-size:15px;font-weight:600;line-height:1.35;word-break:break-word}
+  #list td.c-name .muted{font-weight:400;font-size:12px}
+  #list td.c-fav{order:2}
+  #list td.c-en{order:3}
+  #list tr[data-id]>td.c-fav,#list tr[data-id]>td.c-en{flex-direction:row;align-items:center;justify-content:flex-start;gap:7px;color:#555;font-size:13px;min-height:24px}
+  #list td.c-fav::before,#list td.c-en::before{content:attr(data-label);order:-1}
+  #list td.c-type{order:4;color:#888;font-size:12px}
+  #list td.c-type::before{content:"类型 ";color:#aaa}
+  #list td.c-stat{order:5;color:#888;font-size:12px;text-align:right}
+  #list td.c-start{order:6;grid-column:1/-1}
+  #list td.c-dir{order:7;grid-column:1/-1}
+  #list td.c-start::before{content:"开始时间";color:#aaa;font-size:12px}
+  #list td.c-dir::before{content:"云盘目录";color:#aaa;font-size:12px}
+  #list td.c-start input[type=datetime-local],#list td.c-dir input[type=text]{width:100%;min-width:0;font-size:14px}
+  #list .c-rs{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:12px}
+  #list tr[data-id]>td.c-act{order:8;grid-column:1/-1;flex-direction:row;gap:8px;flex-wrap:wrap;margin-top:2px}
+  #list tr[data-id]>td.c-act button{flex:1 1 0;min-width:88px;padding:9px 8px;font-size:13px}
+  /* 消息列表：同样改为卡片，缩略图与操作一目了然 */
+  .modal-body{padding:10px 12px 16px}
+  #vbody table{display:block;overflow:visible;white-space:normal}
+  #vbody tbody{display:block}
+  #vbody thead{display:block;margin-bottom:8px}
+  #vbody thead tr{display:flex;align-items:center;background:#fafbfc;border-radius:8px;padding:8px 10px}
+  #vbody thead th{display:none;border:none;background:none;padding:0}
+  #vbody thead th:first-child{display:flex;align-items:center;gap:7px;font-size:13px;color:#555}
+  #vbody thead th:first-child::after{content:"全选（当前页）"}
+  #vbody tr[data-mid]{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;border:1px solid #eef;border-radius:10px;padding:10px;margin-bottom:9px;background:#fff}
+  #vbody tr[data-mid]>td{border:none;padding:0;display:block;white-space:normal;min-width:0}
+  #vbody tr[data-mid]>td:nth-child(1){order:0;align-self:flex-start;padding-top:2px}
+  #vbody tr[data-mid]>td:nth-child(2){order:1;flex:none}
+  #vbody tr[data-mid]>td:nth-child(4){order:2;flex:1 1 120px;font-size:14px;word-break:break-all}
+  #vbody tr[data-mid]>td:nth-child(3),#vbody tr[data-mid]>td:nth-child(5),#vbody tr[data-mid]>td:nth-child(6){order:3;flex:none;color:#999;font-size:12px}
+  #vbody tr[data-mid]>td:nth-child(3)::before{content:"#"}#vbody tr[data-mid]>td:nth-child(6)::before{content:"· "}
+  #vbody tr[data-mid]>td:nth-child(7){order:5;flex:1 1 100%;color:#777;font-size:12px;max-width:-webkit-fill-available;max-width:100%}
+  #vbody tr[data-mid]>td:nth-child(8){order:4;flex:none}
+  #vbody tr[data-mid]>td:nth-child(9){order:6;flex:1 1 100%;display:flex;justify-content:flex-end;gap:8px;margin-top:2px}
+  #vbody tr[data-mid]>td:nth-child(9) button{flex:1 1 0;padding:8px 10px;font-size:13px}
+  #vbody img.thumb,#vbody span.thumb.empty{width:44px;height:78px;font-size:11px}
+  #vbody .thumb-play{width:20px;height:20px}
+  #vbody .thumb-play::after{left:8px;top:5px;border-width:5px 0 5px 7px}
   /* 选集改为底部抽屉 */
   .picker{padding:0;align-items:flex-end}
   .picker-box{width:100%;max-height:72vh;border-radius:12px 12px 0 0}
@@ -124,7 +185,7 @@ td input[type=text]{min-width:160px}td input[type=datetime-local]{width:180px}
   .pitem{padding:12px}
   .reels-bar .vpick{padding:5px 8px;flex:none}
   .reels-bar .vtime{display:none}
-  .reels-bar{gap:6px;padding:8px 10px}
+  .reels-bar{gap:6px;padding:8px 10px;padding-top:calc(8px + env(safe-area-inset-top,0px))}
   .reels-bar .vsave{padding:5px 8px;flex:none}
 }
 @media (max-width:400px){.grid{grid-template-columns:1fr}}

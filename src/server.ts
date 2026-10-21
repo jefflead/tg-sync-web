@@ -3,13 +3,14 @@ import crypto from "crypto";
 import path from "path";
 import fs from "fs";
 import { openDb, getDb, kvGet, kvSet, getSettings, saveSettings, listChannels, getChannel, Settings } from "./db";
-import { DATA_DIR, MOCK, apiCreds, newTg, getTg, resetTg, saveSession, getSession, getCloud, ensureDirs } from "./ctx";
+import { DATA_DIR, MOCK, apiCreds, newTg, getTg, resetTg, saveSession, getSession, getCloud, resetCloud, ensureDirs } from "./ctx";
 import { TgClientApi } from "./tg/types";
 import { isChannelBlocked, containsBlockedTerm, BLOCK_REASON } from "./safety";
 import { detectAd } from "./ads";
 import { runSync, status, requestStop, retryFailure, startScheduler, queueSave } from "./engine";
 import { info, warn, error, bus, recentLogs, initLogFile } from "./log";
 import { sanitize, todayMidnight, localToUnix, unixToLocal, isValidTz } from "./util";
+import { thumbCache } from "./thumbcache";
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
 const PORT = +(process.env.PORT || 8080);
@@ -136,6 +137,35 @@ function cloudPath(v: unknown) {
   return "/" + parts.join("/");
 }
 app.get("/api/cloud/list", wrap(async (req, res) => res.json(await getCloud().list(cloudPath(req.query.path)))));
+const thumbStore = thumbCache(path.join(DATA_DIR, "thumbs"));
+const sendThumb = (req: Request, res: Response, key: string, make: () => Promise<Buffer>) => (async () => {
+  const hit = thumbStore.get(key);
+  if (hit) { res.writeHead(200, { "Content-Type": "image/jpeg", "Content-Length": String(hit.length), "Cache-Control": "public, max-age=604800" }); res.end(hit); return; }
+  const buf = await make();
+  thumbStore.set(key, buf);
+  res.writeHead(200, { "Content-Type": "image/jpeg", "Content-Length": String(buf.length), "Cache-Control": "public, max-age=604800" });
+  res.end(buf);
+})().catch((e: any) => {
+  const msg = e?.errorMessage || e?.message || String(e);
+  error("GET", req.path, msg);
+  if (!res.headersSent) res.status(400).json({ error: msg }); else res.destroy();
+});
+// 云盘视频缩略图：浏览器截帧后回传保存，下次直接读取，省去重新抽帧
+app.get("/api/cloud/thumb", (req, res) => {
+  const p = cloudPath(req.query.path);
+  if (!p) return res.status(400).json({ error: "缺少 path 参数" });
+  const hit = thumbStore.get("cloud:" + p);
+  if (!hit) return res.status(404).json({ error: "暂无缩略图" });
+  res.writeHead(200, { "Content-Type": "image/jpeg", "Content-Length": String(hit.length), "Cache-Control": "public, max-age=604800" });
+  res.end(hit);
+});
+app.post("/api/cloud/thumb", express.raw({ type: "image/jpeg", limit: "1mb" }), (req, res) => {
+  const p = cloudPath(req.query.path), body = req.body as Buffer;
+  if (!p) return res.status(400).json({ error: "缺少 path 参数" });
+  if (!Buffer.isBuffer(body) || !body.length) return res.status(400).json({ error: "缺少图片数据" });
+  thumbStore.set("cloud:" + p, body);
+  res.json({ ok: true });
+});
 app.get("/api/cloud/stream", async (req, res) => {
   let out: any = null;
   try {
@@ -264,20 +294,12 @@ app.get("/api/channels/:id/video", async (req, res) => {
 });
 // 视频缩略图预览
 app.get("/api/channels/:id/thumb", async (req, res) => {
-  try {
-    const c = getChannel(req.params.id);
-    if (!c) throw new Error("频道不存在");
-    if (isChannelBlocked(c.title, c.username)) throw new Error(BLOCK_REASON);
-    const msgId = +String(req.query.msg ?? "");
-    if (!Number.isFinite(msgId) || msgId <= 0) throw new Error("缺少 msg 参数");
-    const tg = await getTg();
-    const buf = await tg.thumbnail(c.id, msgId);
-    res.writeHead(200, { "Content-Type": "image/jpeg", "Content-Length": String(buf.length), "Cache-Control": "public, max-age=3600" });
-    res.end(buf);
-  } catch (e: any) {
-    const msg = e.errorMessage || e.message || String(e);
-    if (!res.headersSent) res.status(404).json({ error: msg }); else res.destroy();
-  }
+  const c = getChannel(req.params.id);
+  if (!c) return res.status(404).json({ error: "频道不存在" });
+  if (isChannelBlocked(c.title, c.username)) return res.status(404).json({ error: BLOCK_REASON });
+  const msgId = +String(req.query.msg ?? "");
+  if (!Number.isFinite(msgId) || msgId <= 0) return res.status(404).json({ error: "缺少 msg 参数" });
+  sendThumb(req, res, `ch:${c.id}:${msgId}`, async () => (await getTg()).thumbnail(c.id, msgId));
 });
 // 手动保存选中文件：立即下载并上传到该频道云盘目录；有任务在跑则排队等待
 app.post("/api/channels/:id/save", wrap(async (req, res) => {
@@ -297,16 +319,19 @@ app.get("/api/settings", wrap(async (_req, res) => res.json(getSettings())));
 app.put("/api/settings", wrap(async (req, res) => {
   const b = req.body || {}; const s: Partial<Settings> = {};
   const num = (k: keyof Settings, min: number, max: number) => { if (b[k] !== undefined) { const v = Number(b[k]); if (!Number.isFinite(v) || v < min || v > max) throw new Error(`${k} 超出范围 ${min}-${max}`); (s as any)[k] = Math.floor(v); } };
-  num("intervalMinutes", 0, 10080); num("concurrency", 1, 10); num("maxFileSizeMB", 1, 4 * 1024 * 1024); num("proxyPort", 0, 65535);
+  num("intervalMinutes", 0, 10080); num("concurrency", 1, 10); num("maxFileSizeMB", 1, 4 * 1024 * 1024); num("proxyPort", 0, 65535); num("cloudProxyPort", 0, 65535);
   if (b.cloudRoot !== undefined) s.cloudRoot = "/" + String(b.cloudRoot).split("/").filter(Boolean).map((p: string) => sanitize(p)).join("/");
   if (b.timezone !== undefined) { if (!isValidTz(b.timezone)) throw new Error("无效时区"); s.timezone = b.timezone; }
   if (b.transport !== undefined) { if (!["tcp", "wss"].includes(b.transport)) throw new Error("无效传输方式"); s.transport = b.transport; }
   if (b.proxyType !== undefined) { if (!["", "socks5", "mtproxy"].includes(b.proxyType)) throw new Error("无效代理类型"); s.proxyType = b.proxyType; }
-  for (const k of ["proxyHost", "proxyUser", "proxyPass", "proxySecret", "webhookUrl", "tgBotToken", "tgBotChatId"] as const) if (b[k] !== undefined) (s as any)[k] = String(b[k]).trim();
+  if (b.cloudProxyType !== undefined) { if (!["", "http", "socks5"].includes(b.cloudProxyType)) throw new Error("无效云盘代理类型"); s.cloudProxyType = b.cloudProxyType; }
+  for (const k of ["proxyHost", "proxyUser", "proxyPass", "proxySecret", "cloudProxyHost", "cloudProxyUser", "cloudProxyPass", "webhookUrl", "tgBotToken", "tgBotChatId"] as const) if (b[k] !== undefined) (s as any)[k] = String(b[k]).trim();
   for (const k of ["autoFallbackWss", "notifyOnUpload", "notifyOnFailure"] as const) if (b[k] !== undefined) (s as any)[k] = !!b[k];
   if (s.webhookUrl && !/^https?:\/\//.test(s.webhookUrl)) throw new Error("Webhook 地址需以 http(s):// 开头");
   saveSettings(s);
   if (["transport", "proxyType", "proxyHost", "proxyPort", "proxyUser", "proxyPass", "proxySecret", "autoFallbackWss"].some((k) => k in s) && !status.running) await resetTg();
+  // 云盘代理变更：重建 RealCloud，让常驻 share 进程与新 env 生效（正在播放的视频会中断，刷新页面即可）
+  if (["cloudProxyType", "cloudProxyHost", "cloudProxyPort", "cloudProxyUser", "cloudProxyPass"].some((k) => k in s)) resetCloud();
   info("设置已保存"); res.json(getSettings());
 }));
 app.post("/api/notify/test", wrap(async (_req, res) => {
