@@ -6,6 +6,24 @@
 - 上传使用 [gowsp/cloud189](https://github.com/gowsp/cloud189) v0.7.0 命令行（镜像构建时下载并校验 sha256）
 - 单容器，数据全部在命名卷 `/data`（数据库、Telegram 会话、天翼云盘登录、临时下载目录、日志）
 
+## 亮点：像刷抖音一样刷视频
+
+不只是后台搬运工具，播放体验是重点：
+
+- **两条竖屏信息流**：Telegram 频道里的视频（不用等上传完成就能看）和天翼云盘里的视频，都可以全屏上滑/下滑切换。
+- **短视频手势**：单击暂停/播放，双击左半屏快退 10 秒、右半屏快进 10 秒；桌面端可用方向键 / `J` `K` 切换与暂停。
+- **全屏选集 + 搜索**：播放中按 `L` 或点「☰ 选集」打开竖版缩略图列表，边播边跳。
+- **随手保存**：刷 Telegram 视频时点「⬇ 保存到云盘」直接入队上传。
+- **秒开缩略图**：浏览器端截首帧（自动跳过黑屏首帧），回存服务端缓存，下次直接读图。
+- **边下边播**：视频流支持 HTTP Range，拖动进度条不落地到磁盘。
+
+> 截图位置见 [OPEN_SOURCE.md](OPEN_SOURCE.md#32-截图清单建议-6-张)（发布时放入 `docs/screenshots/` 并在上方插入）。
+
+## 相关文档
+
+- [OPEN_SOURCE.md](OPEN_SOURCE.md)：开源发布前检查清单、隐私审计结果、截图与免责声明
+- [docs/V2_PLAN.md](docs/V2_PLAN.md)：v2 规划 —— 接入天翼云盘之外的其他网盘类型
+
 ## 一、部署
 
 需要 Docker 与 Docker Compose v2。
@@ -136,4 +154,18 @@ src/cloud/         cloud189 CLI 封装与 MOCK
 src/db.ts          SQLite 表结构与设置
 src/tests/         单元测试
 public/            前端（原生 JS，无需构建）
+bin/               第三方 cloud189 CLI 说明（二进制构建时下载，不入库）
 ```
+
+## 致谢
+
+- [gowsp/cloud189](https://github.com/gowsp/cloud189)：天翼云盘 CLI（Apache-2.0）
+- [GramJS](https://github.com/gram-js/gramjs)：Telegram MTProto 客户端
+
+## 免责声明
+
+本项目仅用于同步你有权访问的内容，请遵守所在地法律法规与 Telegram / 天翼云盘的服务条款。项目内置的未成年人相关内容的过滤规则不可关闭。作者不对使用者的同步内容与后果负责。
+
+## 许可证
+
+[MIT](LICENSE)
